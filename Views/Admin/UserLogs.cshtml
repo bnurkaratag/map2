@@ -1,0 +1,234 @@
+﻿@model List<map2.Models.LogEntry>
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Kullanıcı Logları</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --orange: #ff7a1a;
+            --orange-light: #fff4ec;
+            --bg: #f5f6fa;
+            --white: #fff;
+            --text: #1a1d23;
+            --muted: #6b7280;
+            --border: #e5e7eb;
+            --shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.05);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        .topbar {
+            background: var(--white);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 16px;
+        }
+
+        .logo-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--orange);
+            border-radius: 50%;
+        }
+
+        .nav-link {
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 6px;
+            margin-left: 12px;
+            transition: all .2s;
+        }
+
+            .nav-link:hover {
+                background: var(--orange-light);
+                color: var(--orange);
+            }
+
+        .container {
+            max-width: 1100px;
+            margin: 32px auto;
+            padding: 0 24px;
+        }
+
+        .page-header {
+            margin-bottom: 24px;
+        }
+
+            .page-header h2 {
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            .page-header p {
+                color: var(--muted);
+                font-size: 13px;
+                margin-top: 4px;
+            }
+
+        .card {
+            background: var(--white);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #fafafa;
+            padding: 10px 14px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tbody tr:hover td {
+            background: #fafbff;
+        }
+
+        .ts {
+            color: var(--muted);
+            font-size: 11px;
+            white-space: nowrap;
+            font-family: monospace;
+        }
+
+        .badge {
+            display: inline-flex;
+            padding: 3px 9px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .badge-Info {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .badge-Warning {
+            background: #fffbeb;
+            color: #d97706;
+        }
+
+        .badge-Error {
+            background: #fef2f2;
+            color: #dc2626;
+        }
+
+        .action-tag {
+            background: #f3f4f6;
+            color: #374151;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: monospace;
+        }
+
+        .no-data {
+            text-align: center;
+            padding: 60px;
+            color: var(--muted);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="topbar">
+        <div style="display:flex; align-items:center;">
+            <div class="logo"><div class="logo-dot"></div>Admin Paneli</div>
+            <a href="/Admin/Index" class="nav-link">Kullanıcılar</a>
+            <a href="/Admin/Logs" class="nav-link">Tüm Loglar</a>
+            <a href="/Home/Index" class="nav-link">🗺️ Harita</a>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="page-header">
+            <h2>📋 @ViewBag.TargetUser</h2>
+            <p>Son @Model.Count log kaydı gösteriliyor</p>
+        </div>
+
+        <div class="card">
+            @if (!Model.Any())
+            {
+                <div class="no-data">📭 Bu kullanıcıya ait log kaydı bulunamadı.</div>
+            }
+            else
+            {
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Zaman</th>
+                            <th>Seviye</th>
+                            <th>İşlem</th>
+                            <th>Mesaj</th>
+                            <th>IP</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in Model)
+                        {
+                            <tr>
+                                <td><span class="ts">@log.Timestamp.AddHours(3).ToString("dd.MM.yy HH:mm:ss")</span></td>
+                                <td><span class="badge badge-@log.Level">@log.Level</span></td>
+                                <td><span class="action-tag">@log.Action</span></td>
+                                <td>@log.Message</td>
+                                <td style="color:var(--muted); font-family:monospace; font-size:11px;">@(log.IpAddress ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+
+</body>
+</html>

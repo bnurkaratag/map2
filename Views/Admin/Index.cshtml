@@ -1,0 +1,773 @@
+﻿@model List<map2.Controllers.AdminUserVm>
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Paneli</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --orange: #ff7a1a;
+            --orange-dark: #e86800;
+            --orange-light: #fff4ec;
+            --bg: #f5f6fa;
+            --white: #ffffff;
+            --text: #1a1d23;
+            --muted: #6b7280;
+            --border: #e5e7eb;
+            --shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.05);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        /* TOPBAR */
+        .topbar {
+            background: var(--white);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 16px;
+        }
+        .nav-link {
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 6px;
+            transition: all .2s;
+        }
+
+            .nav-link:hover {
+                background: var(--orange-light);
+                color: var(--orange);
+            }
+
+            .nav-link.active {
+                color: var(--orange);
+            }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .btn-logout {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--muted);
+            padding: 7px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-family: inherit;
+            font-weight: 500;
+            transition: all .2s;
+        }
+
+            .btn-logout:hover {
+                border-color: #dc3545;
+                color: #dc3545;
+                background: #fff5f5;
+            }
+
+        /* LAYOUT */
+        .container {
+            max-width: 1200px;
+            margin: 32px auto;
+            padding: 0 24px;
+        }
+
+        /* STATS */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--white);
+            border-radius: 12px;
+            padding: 20px 24px;
+            box-shadow: var(--shadow);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .stat-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            background: var(--orange-light);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .stat-num {
+            font-size: 26px;
+            font-weight: 700;
+            color: var(--text);
+            line-height: 1;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--muted);
+            margin-top: 3px;
+        }
+
+        /* CARD */
+        .card {
+            background: var(--white);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 18px 24px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-title {
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .search-box {
+            padding: 8px 14px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+            font-family: inherit;
+            width: 220px;
+            outline: none;
+            transition: border .2s;
+        }
+
+            .search-box:focus {
+                border-color: var(--orange);
+            }
+
+        /* TABLE */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #fafafa;
+            padding: 11px 16px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        td {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border);
+            font-size: 13px;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tbody tr:hover td {
+            background: #fafbff;
+        }
+
+        .avatar {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: var(--orange-light);
+            color: var(--orange);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 13px;
+            flex-shrink: 0;
+        }
+
+        .user-cell {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .user-name {
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .user-email {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 1px;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .badge-admin {
+            background: #fff4ec;
+            color: var(--orange);
+        }
+
+        .badge-user {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .count-pill {
+            background: var(--bg);
+            color: var(--muted);
+            border-radius: 6px;
+            padding: 2px 8px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .actions {
+            display: flex;
+            gap: 6px;
+        }
+
+        .btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            font-family: inherit;
+            transition: all .2s;
+            white-space: nowrap;
+        }
+
+        .btn-promote {
+            background: var(--orange-light);
+            color: var(--orange);
+        }
+
+            .btn-promote:hover {
+                background: var(--orange);
+                color: white;
+            }
+
+        .btn-demote {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+            .btn-demote:hover {
+                background: #2e7d32;
+                color: white;
+            }
+
+        .btn-logs {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+            .btn-logs:hover {
+                background: #1d4ed8;
+                color: white;
+            }
+
+        .btn-delete {
+            background: #fff5f5;
+            color: #dc3545;
+        }
+
+            .btn-delete:hover {
+                background: #dc3545;
+                color: white;
+            }
+
+        /* TOAST */
+        #toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            padding: 12px 24px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            z-index: 9999;
+            display: none;
+            opacity: 0;
+            transition: all .3s;
+            box-shadow: 0 4px 20px rgba(0,0,0,.2);
+            white-space: nowrap;
+        }
+
+            #toast.show {
+                display: block;
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+
+        /* MODAL */
+        .overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,.4);
+            z-index: 8000;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(2px);
+        }
+
+            .overlay.open {
+                display: flex;
+            }
+
+        .dialog {
+            background: white;
+            border-radius: 16px;
+            padding: 32px;
+            max-width: 380px;
+            width: 90%;
+            box-shadow: 0 20px 60px rgba(0,0,0,.2);
+            text-align: center;
+            animation: pop .25s ease;
+        }
+
+        @@keyframes pop {
+            from {
+                transform: scale(.92);
+                opacity: 0;
+            }
+
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .dialog-icon {
+            font-size: 40px;
+            margin-bottom: 12px;
+        }
+
+        .dialog h3 {
+            font-size: 17px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .dialog p {
+            color: var(--muted);
+            font-size: 13px;
+            margin-bottom: 24px;
+            line-height: 1.6;
+        }
+
+        .dialog-btns {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-cancel {
+            flex: 1;
+            padding: 10px;
+            background: var(--bg);
+            color: var(--text);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .btn-confirm-delete {
+            flex: 1;
+            padding: 10px;
+            background: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: 600;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="topbar">
+        <div class="topbar-left">
+            <div class="logo">
+                <div class="logo-dot"></div>
+                Admin Paneli
+            </div>
+            <a href="/Admin/Index" class="nav-link active">Kullanıcılar</a>
+            <a href="/Admin/Logs" class="nav-link">Loglar</a>
+            <button type="button" class="btn btnpromote"
+                    onclick="event.preventDefault(); event.stopPropagation(); openCreateModal()"
+                    style="margin-left:10px;">
+                Yeni Kullanıcı
+            </button>
+            <a href="/Home/Index" class="nav-link">🗺️ Haritaya Dön</a>
+        </div>
+        <div class="topbar-right">
+            <span style="font-size:13px; color:var(--muted);"> @User.Identity!.Name</span>
+            <form method="post" action="/Account/Logout" style="margin:0;">
+                <button type="submit" class="btn-logout">Çıkış</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-icon">👥</div>
+                <div>
+                    <div class="stat-num">@Model.Count</div>
+                    <div class="stat-label">Toplam Kullanıcı</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">📍</div>
+                <div>
+                    <div class="stat-num">@Model.Sum(u => u.LocationCount)</div>
+                    <div class="stat-label">Toplam Nokta</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🗺️</div>
+                <div>
+                    <div class="stat-num">@Model.Sum(u => u.AreaCount)</div>
+                    <div class="stat-label">Toplam Alan</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Kullanıcı Listesi</span>
+                <input class="search-box" type="text" placeholder=" İsim veya e-posta ara..." oninput="filterTable(this.value)" />
+            </div>
+
+            <table id="userTable">
+                <thead>
+                    <tr>
+                        <th>Kullanıcı</th>
+                        <th>Rol</th>
+                        <th>Nokta</th>
+                        <th>Alan</th>
+                        <th>İşlemler</th>
+                        <th>Durum</th>
+                        <th>Aktif/Pasif</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Model)
+                    {
+                        var role = u.Roles.Contains("Admin") ? "Admin" : "User";
+                        var initials = (u.FirstName.FirstOrDefault().ToString() + u.LastName.FirstOrDefault().ToString()).ToUpper();
+                        <tr data-search="@u.FirstName.ToLower() @u.LastName.ToLower() @u.Email.ToLower()">
+                            <td>
+                                <div class="user-cell">
+                                    <div class="avatar">@initials</div>
+                                    <div>
+                                        <div class="user-name">@u.FirstName @u.LastName</div>
+                                        <div class="user-email">@u.Email</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge @(role == "Admin" ? "badge-admin" : "badge-user")">
+                                    @(role == "Admin" ? "🛡️" : "👤") @role
+                                </span>
+                            </td>
+                            <td><span class="count-pill">@u.LocationCount</span></td>
+                            <td><span class="count-pill">@u.AreaCount</span></td>
+                            <td>
+                                <div class="actions">
+                                    @if (role == "Admin")
+                                    {
+                                        <button type="button" class="btn btn-demote"
+                                                onclick="event.preventDefault(); event.stopPropagation(); setRole('@u.Id', 'User')">
+                                            User Yap
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn btn-promote"
+                                                onclick="event.preventDefault(); event.stopPropagation(); setRole('@u.Id', 'Admin')">
+                                            Admin Yap
+                                        </button>
+                                    }
+
+                                    <button type="button" class="btn btn-delete"
+                                            onclick="event.preventDefault(); event.stopPropagation(); confirmDelete('@u.Id', '@u.Email')">
+                                        Sil
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
+                                @if (u.IsActive)
+                                {
+                                    <span class="badge" style="background:#e8f5e9; color:#2e7d32;">Aktif</span>
+                                }
+                                else
+                                {
+                                    <span class="badge" style="background:#fef2f2; color:#dc2626;">Pasif</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="actions">
+                                    @if (u.IsActive)
+                                    {
+                                        <button type="button" class="btn" style="background:#fff7ed; color:#c2410c;"
+                                                onclick="event.preventDefault(); event.stopPropagation(); toggleUserStatus('@u.Id', false)">
+                                            🚫 Pasif Yap
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn" style="background:#f0fdf4; color:#15803d;"
+                                                onclick="event.preventDefault(); event.stopPropagation(); toggleUserStatus('@u.Id', true)">
+                                            ✅ Aktif Yap
+                                        </button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <div class="overlay" id="deleteOverlay" onclick="closeCreateModal()">
+        <div class="dialog">
+            <div class="dialog-icon">⚠️</div>
+            <h3>Kullanıcıyı Sil</h3>
+            <p id="deleteMsg"></p>
+            <div class="dialog-btns">
+                <button class="btn-cancel" onclick="closeDialog()">İptal</button>
+                <button class="btn-confirm-delete" id="confirmDeleteBtn">Evet, Sil</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="overlay" id="createOverlay" onclick="closeCreateModal()">
+        <div class="dialog" style="max-width: 450px;">
+            <h3>Yeni Kullanıcı Ekle</h3>
+            <div style="text-align: left; margin-top: 15px;">
+                <input type="text" id="newFirstName" placeholder="Ad" class="search-box" style="width:100%; margin-bottom:10px;">
+                <input type="text" id="newLastName" placeholder="Soyad" class="search-box" style="width:100%; margin-bottom:10px;">
+                <input type="email" id="newEmail" placeholder="E-posta" class="search-box" style="width:100%; margin-bottom:10px;">
+                <input type="password" id="newPassword" placeholder="Şifre" class="search-box" style="width:100%; margin-bottom:10px;">
+            </div>
+            <div class="dialog-btns">
+                <button class="btn-cancel" onclick="closeCreateModal()">İptal</button>
+                <button class="btn-confirm-delete" style="background:var(--orange);" onclick="submitCreateUser()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function submitCreateUser(e) {
+            if(e) e.preventDefault(); // Sayfa yenilenmesini engelle
+
+            const data = {
+                firstName: document.getElementById('newFirstName').value,
+                lastName: document.getElementById('newLastName').value,
+                email: document.getElementById('newEmail').value,
+                password: document.getElementById('newPassword').value
+            };
+
+            if(!data.email || !data.password) {
+                showToast('⚠️ E-posta ve şifre zorunludur!', '#dc3545');
+                return;
+            }
+
+            // İstek gönderilirken modalın açık kalmasını sağlar
+            fetch('/Admin/CreateUser', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            })
+            .then(r => r.json())
+            .then(d => {
+                if (d.success) {
+                    showToast('✅ Kullanıcı eklendi!', '#16a34a');
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showToast('❌ ' + (d.message || 'Hata!'), '#dc3545');
+                }
+            });
+        }
+        function showToast(msg, color) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.style.background = color;
+            t.style.color = 'white';
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        function filterTable(q) {
+            document.querySelectorAll('#userTable tbody tr').forEach(row => {
+                row.style.display = (row.dataset.search || '').includes(q.toLowerCase()) ? '' : 'none';
+            });
+        }
+
+        function setRole(userId, role) {
+            fetch('/Admin/SetRole', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId, role })
+            })
+            .then(r => r.json())
+            .then(d => {
+                if (d.success) { showToast('✅ Rol güncellendi!', '#16a34a'); setTimeout(() => location.reload(), 1200); }
+                else showToast('❌ ' + (d.message || 'Hata!'), '#dc3545');
+            });
+        }
+        function toggleUserStatus(userId, isActive) {
+            fetch('/Admin/SetActive', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: userId, isActive: isActive })
+            })
+            .then(r => r.json())
+            .then(d => {
+                if (d.success) {
+                    showToast('Kullanıcı durumu güncellendi!', '#16a34a');
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showToast((d.message || 'Hata oluştu!'), '#dc3545');
+                }
+            });
+        }
+                function openCreateModal() {
+            document.getElementById('createOverlay').classList.add('open');
+        }
+
+        function closeCreateModal() {
+            document.getElementById('createOverlay').classList.remove('open');
+        }
+
+        function submitCreateUser() {
+            const data = {
+                firstName: document.getElementById('newFirstName').value,
+                lastName: document.getElementById('newLastName').value,
+                email: document.getElementById('newEmail').value,
+                password: document.getElementById('newPassword').value
+            };
+
+            if(!data.email || !data.password) {
+                showToast('Lütfen zorunlu alanları doldurun!', '#dc3545');
+                return;
+            }
+
+            fetch('/Admin/CreateUser', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            })
+            .then(r => r.json())
+            .then(d => {
+                if (d.success) {
+                    showToast('✅ Kullanıcı başarıyla eklendi!', '#16a34a');
+                    setTimeout(() => location.reload(), 1200);
+                } else {
+                    showToast('❌ ' + d.message, '#dc3545');
+                }
+            });
+        }
+
+        let pendingId = null;
+        function confirmDelete(userId, email) {
+            pendingId = userId;
+            document.getElementById('deleteMsg').textContent =
+                `"${email}" hesabını silmek istediğinize emin misiniz? Tüm nokta ve alanları da silinecektir.`;
+            document.getElementById('deleteOverlay').classList.add('open');
+        }
+        function closeDialog() {
+            document.getElementById('deleteOverlay').classList.remove('open');
+            pendingId = null;
+        }
+        document.getElementById('confirmDeleteBtn').onclick = function () {
+            if (!pendingId) return;
+            fetch('/Admin/DeleteUser', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(pendingId)
+            })
+            .then(r => r.json())
+            .then(d => {
+                closeDialog();
+                if (d.success) { showToast('🗑️ Kullanıcı silindi!', '#dc3545'); setTimeout(() => location.reload(), 1200); }
+                else showToast('❌ ' + (d.message || 'Hata!'), '#dc3545');
+            });
+        };
+    </script>
+</body>
+</html>

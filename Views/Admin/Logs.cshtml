@@ -1,0 +1,410 @@
+﻿@model List<map2.Models.LogEntry>
+@{
+    Layout = null;
+    string currentLevel = ViewBag.Level ?? "";
+    string currentAction = ViewBag.LogAction ?? ""; // <-- BURASI DEĞİŞTİ
+
+    string LevelSelected(string v) => currentLevel == v ? " selected=\"selected\"" : "";
+    string ActionSelected(string v) => currentAction == v ? " selected=\"selected\"" : "";
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Loglar</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --orange: #ff7a1a;
+            --orange-light: #fff4ec;
+            --bg: #f5f6fa;
+            --white: #ffffff;
+            --text: #1a1d23;
+            --muted: #6b7280;
+            --border: #e5e7eb;
+            --shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.05);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        .topbar {
+            background: var(--white);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 16px;
+        }
+
+        .logo-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--orange);
+            border-radius: 50%;
+        }
+
+        .nav-link {
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 6px;
+            transition: all .2s;
+        }
+
+            .nav-link:hover {
+                background: var(--orange-light);
+                color: var(--orange);
+            }
+
+            .nav-link.active {
+                color: var(--orange);
+            }
+
+        .container {
+            max-width: 1300px;
+            margin: 32px auto;
+            padding: 0 24px;
+        }
+
+        .filter-bar {
+            background: var(--white);
+            border-radius: 12px;
+            padding: 16px 20px;
+            box-shadow: var(--shadow);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+            .filter-bar select, .filter-bar input {
+                padding: 8px 12px;
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                font-size: 13px;
+                font-family: inherit;
+                outline: none;
+            }
+
+        .btn-filter {
+            padding: 8px 18px;
+            background: var(--orange);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-family: inherit;
+            font-weight: 600;
+        }
+
+        .btn-reset {
+            padding: 8px 14px;
+            background: var(--bg);
+            color: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+
+        .pills {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .pill {
+            background: var(--white);
+            border-radius: 8px;
+            padding: 10px 16px;
+            box-shadow: var(--shadow);
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+            .pill span {
+                font-weight: 700;
+            }
+
+        .card {
+            background: var(--white);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #fafafa;
+            padding: 10px 14px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tbody tr:hover td {
+            background: #fafbff;
+        }
+
+        .ts {
+            color: var(--muted);
+            font-size: 11px;
+            white-space: nowrap;
+            font-family: monospace;
+        }
+
+        .badge {
+            display: inline-flex;
+            padding: 3px 9px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .badge-Info {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .badge-Warning {
+            background: #fffbeb;
+            color: #d97706;
+        }
+
+        .badge-Error {
+            background: #fef2f2;
+            color: #dc2626;
+        }
+
+        .action-tag {
+            background: #f3f4f6;
+            color: #374151;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: monospace;
+        }
+
+        .detail-btn {
+            background: none;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 2px 8px;
+            cursor: pointer;
+            font-size: 11px;
+            color: var(--muted);
+            font-family: inherit;
+        }
+
+        .detail-box {
+            display: none;
+            background: #1e1e2e;
+            color: #cdd6f4;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            margin-top: 6px;
+            max-height: 180px;
+            overflow-y: auto;
+        }
+
+        .no-data {
+            text-align: center;
+            padding: 60px;
+            color: var(--muted);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="topbar">
+        <div class="topbar-left">
+            <div class="logo"><div class="logo-dot"></div>Admin Paneli</div>
+            <a href="/Admin/Index" class="nav-link">Kullanıcılar</a>
+            <a href="/Admin/Logs" class="nav-link active">Loglar</a>
+            <a href="/Home/Index" class="nav-link">Haritaya Dön</a>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <div class="filter-bar">
+            <select id="filterLevel">
+                @Html.Raw("<option value=\"\">Tüm Seviyeler</option>")
+                @Html.Raw("<option value=\"Info\"" + LevelSelected("Info") + ">Info</option>")
+                @Html.Raw("<option value=\"Warning\"" + LevelSelected("Warning") + ">Warning</option>")
+                @Html.Raw("<option value=\"Error\"" + LevelSelected("Error") + ">Error</option>")
+            </select>
+
+            <select id="filterAction">
+                @Html.Raw("<option value=\"\">Tüm İşlemler</option>")
+                @Html.Raw("<option value=\"Login\"" + ActionSelected("Login") + ">Login</option>")
+                @Html.Raw("<option value=\"Logout\"" + ActionSelected("Logout") + ">Logout</option>")
+                @Html.Raw("<option value=\"Register\"" + ActionSelected("Register") + ">Register</option>")
+                @Html.Raw("<option value=\"CreateLocation\"" + ActionSelected("CreateLocation") + ">CreateLocation</option>")
+                @Html.Raw("<option value=\"UpdateLocation\"" + ActionSelected("UpdateLocation") + ">UpdateLocation</option>")
+                @Html.Raw("<option value=\"DeleteLocation\"" + ActionSelected("DeleteLocation") + ">DeleteLocation</option>")
+                @Html.Raw("<option value=\"CreateArea\"" + ActionSelected("CreateArea") + ">CreateArea</option>")
+                @Html.Raw("<option value=\"UpdateArea\"" + ActionSelected("UpdateArea") + ">UpdateArea</option>")
+                @Html.Raw("<option value=\"DeleteArea\"" + ActionSelected("DeleteArea") + ">DeleteArea</option>")
+                @Html.Raw("<option value=\"RoleChanged\"" + ActionSelected("RoleChanged") + ">RoleChanged</option>")
+                @Html.Raw("<option value=\"UserDeleted\"" + ActionSelected("UserDeleted") + ">UserDeleted</option>")
+            </select>
+
+            <button class="btn-filter" onclick="applyFilter()">Filtrele</button>
+            <a href="/Admin/Logs" class="btn-reset">Sıfırla</a>
+            <div class="spacer"></div>
+            <input type="text" placeholder="Mesajda ara..." oninput="searchLogs(this.value)" style="width:200px;" />
+        </div>
+
+        @{
+            var infoC = Model.Count(l => l.Level == "Info");
+            var warnC = Model.Count(l => l.Level == "Warning");
+            var errC = Model.Count(l => l.Level == "Error");
+        }
+        <div class="pills">
+            <div class="pill">Toplam: <span>@Model.Count</span></div>
+            <div class="pill">Info: <span style="color:#1d4ed8;">@infoC</span></div>
+            <div class="pill">Warning: <span style="color:#d97706;">@warnC</span></div>
+            <div class="pill">Error: <span style="color:#dc2626;">@errC</span></div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Log Kayıtları</span>
+                <span style="font-size:12px; color:var(--muted);">Son @Model.Count kayıt</span>
+            </div>
+
+            @if (!Model.Any())
+            {
+                <div class="no-data">Henüz log kaydı yok.</div>
+            }
+            else
+            {
+                <table id="logTable">
+                    <thead>
+                        <tr>
+                            <th>Zaman</th>
+                            <th>Seviye</th>
+                            <th>İşlem</th>
+                            <th>Kullanıcı</th>
+                            <th>Mesaj</th>
+                            <th>IP</th>
+                            
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in Model)
+                        {
+                            <tr>
+                                <td><span class="ts">@log.Timestamp.AddHours(3).ToString("dd.MM.yy HH:mm:ss")</span></td>
+                                <td><span class="badge badge-@log.Level">@log.Level</span></td>
+                                <td><span class="action-tag">@log.Action</span></td>
+                                <td style="color:var(--muted);">@(log.UserEmail ?? "—")</td>
+                                <td>@log.Message</td>
+                                <td style="color:var(--muted); font-family:monospace; font-size:11px;">@(log.IpAddress ?? "—")</td>
+                                
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+
+    <script>
+        function applyFilter() {
+            var level  = document.getElementById('filterLevel').value;
+            var action = document.getElementById('filterAction').value;
+            var url = '/Admin/Logs?';
+
+            if (level)  url += 'level='  + level  + '&';
+            if (action) url += 'logAction=' + action; 
+
+            window.location.href = url;
+        }
+        function searchLogs(q) {
+            document.querySelectorAll('#logTable tbody tr').forEach(function(row) {
+                row.style.display = row.textContent.toLowerCase().includes(q.toLowerCase()) ? '' : 'none';
+            });
+        }
+        function toggleDetail(btn) {
+            var box  = btn.nextElementSibling;
+            var open = box.style.display === 'block';
+            box.style.display = open ? 'none' : 'block';
+            btn.textContent   = open ? 'Detay' : 'Gizle';
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,1218 @@
+﻿@* =======================
+   Bu View'ın modeli: HomeController'da Index() action'ından gönderilen LocationVm listesi
+   JS tarafında haritaya noktaları basmak için kullanılıyor.
+   ======================= *@
+@model List<map2.Controllers.LocationVm>
+
+@{
+    // Layout kullanılmasın (tam ekran harita için genelde böyle yapılır)
+    Layout = null;
+
+    // ViewBag üzerinden gelen alanlar (AreaVm listesi)
+    // null gelirse boş liste kullan (hata olmasın diye)
+    var areas = ViewBag.Areas as List<map2.Controllers.AreaVm> ?? new List<map2.Controllers.AreaVm>();
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Harita Uygulaması</title>
+
+    @* OpenLayers CSS: Harita bileşenlerinin varsayılan stilleri *@
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@latest/ol.css" />
+
+    <style>
+        /* Sayfanın tamamını haritaya ayırmak için: body/html tam yükseklik */
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* Kaydırma çubuğu çıkmasın */
+        }
+
+        /* Haritanın render edileceği div */
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Nokta/Aalan modunu değiştiren butonların kapsayıcısı */
+        .mode-toggle {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            z-index: 2000; /* Haritanın üstünde kalması için */
+            display: flex;
+            gap: 10px;
+        }
+
+        /* Mod butonlarının genel stili */
+        .mode-btn {
+            background: white;
+            padding: 10px 20px;
+            border: 2px solid #ff7a1a;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all .3s;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+
+        /* Hover olunca hafif arka plan */
+        .mode-btn:hover {
+            background: #fff5ee;
+        }
+
+        /* Aktif mod butonu turuncu */
+        .mode-btn.active {
+            background: #ff7a1a;
+            color: white;
+        }
+
+        /* Alan çizimi başladığında çıkan bilgilendirme barı */
+        .drawing-info {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #ff7a1a;
+            color: white;
+            padding: 12px 25px;
+            border-radius: 8px;
+            display: none; /* Normalde gizli, çizimde açılıyor */
+            z-index: 2000;
+            font-family: Arial;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+
+        /* Sol altta çıkan bildirim kutusu */
+        .notification {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: #28a745; /* default success */
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            z-index: 5000; /* her şeyin üstünde olsun */
+            font-family: Arial;
+            font-weight: bold;
+            animation: slideInLeft 0.3s ease-out;
+            display: none; /* showNotification() ile açılıyor */
+        }
+
+        /* Hata bildirimi rengi */
+        .notification.error {
+            background: #dc3545;
+        }
+
+        /* Uyarı bildirimi rengi */
+        .notification.warning {
+            background: #ffc107;
+            color: #333;
+        }
+
+        /* Bildirim soldan kayarak gelsin */
+        @@keyframes slideInLeft {
+            from {
+                transform: translateX(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        /* Sağ tık / tıklama menüsü (context menu) */
+        .context-menu {
+            position: absolute;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            display: none; /* default kapalı */
+            z-index: 3000;
+            min-width: 180px;
+            padding: 5px 0;
+            font-family: Arial;
+        }
+
+        /* Menüdeki tek tek item */
+        .context-menu-item {
+            padding: 10px 20px;
+            cursor: pointer;
+            transition: background .2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* Menü item hover efekti */
+        .context-menu-item:hover {
+            background: #f0f0f0;
+        }
+
+        /* Disabled menü item (ör: noktaya tıklanmadıysa düzenle/sil pasif) */
+        .context-menu-item.disabled {
+            color: #999;
+            cursor: not-allowed;
+        }
+
+        .context-menu-item.disabled:hover {
+            background: white;
+        }
+
+        /* Modal (popup) arka plan overlay */
+        .modal {
+            display: none; /* açılınca block oluyor */
+            position: fixed;
+            z-index: 4000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            animation: fadeIn .3s;
+        }
+
+        /* Modal açılırken fade */
+        @@keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        /* Modal içerik kutusu */
+        .modal-content {
+            background-color: white;
+            margin: 10% auto; /* ortalamaya yakın */
+            padding: 30px;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 450px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+            animation: slideDown .3s;
+        }
+
+        /* Modal içerik yukarıdan gelsin */
+        @@keyframes slideDown {
+            from {
+                transform: translateY(-50px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        /* Modal üst başlık satırı */
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-header h3 {
+            margin: 0;
+            color: #333;
+        }
+
+        /* Modal kapatma (X) */
+        .close {
+            font-size: 28px;
+            font-weight: bold;
+            color: #aaa;
+            cursor: pointer;
+            line-height: 20px;
+        }
+
+        .close:hover {
+            color: #000;
+        }
+
+        /* Form alanları */
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+
+        /* input ve textarea görsel stili */
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-family: Arial;
+            box-sizing: border-box;
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        /* Bilgi yazısı (alan kaç nokta vs) */
+        .form-group .info-text {
+            margin-top: 5px;
+            font-size: 12px;
+            color: #666;
+        }
+
+        /* Modal alt butonlar */
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        /* Genel button stili */
+        .btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background .2s;
+        }
+
+        /* Kaydet butonu */
+        .btn-primary {
+            background: #ff7a1a;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #e86800;
+        }
+
+        /* İptal butonu */
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+    </style>
+</head>
+
+<body>
+
+    @* =======================
+       Sağ üst kullanıcı bilgisi + çıkış
+       Kullanıcı login olduysa görünür
+       ======================= *@
+    @if (User.Identity.IsAuthenticated)
+    {
+        <div style="position:absolute; top:15px; right:20px; z-index:2000; background:white; padding:8px 15px;
+                        border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.2); font-family:Arial;
+                        display:flex; align-items:center; gap:10px;">
+            @if (User.IsInRole("Admin"))
+            {
+                <a href="/Admin/Index" style="background:#ff7a1a; color:white; border:none; padding:5px 10px;
+               border-radius:5px; cursor:pointer; text-decoration:none; font-size:13px;">
+                    Yönetim Paneli
+                </a>
+            } 
+            @* Identity Name genelde UserName/email *@
+            <span>@User.Identity!.Name</span>
+
+            @* Logout POST atar *@
+            <form method="post" action="/Account/Logout" style="margin:0;">
+                <button type="submit" style="background:#dc3545; color:white; border:none; padding:5px 10px;
+                                                 border-radius:5px; cursor:pointer;">
+                    Çıkış
+                </button>
+            </form>
+        </div>
+    }
+
+    @* =======================
+       Mod seçimi: Nokta / Alan
+       ======================= *@
+    <div class="mode-toggle">
+        <button class="mode-btn active" id="pointModeBtn" onclick="setMode('point')">📍 Nokta Modu</button>
+        <button class="mode-btn" id="areaModeBtn" onclick="setMode('area')">🗺️ Alan Modu</button>
+       
+    </div>
+
+    @* Alan çizimi başlayınca kullanıcıya bilgi *@
+    <div class="drawing-info" id="drawingInfo">
+        ✏️ Alan çizimi başladı! Noktaları tıklayın, bitirmek için çift tıklayın.
+    </div>
+
+    @* Bildirimlerin gösterileceği div *@
+    <div id="notification" class="notification"></div>
+
+    @* OpenLayers haritanın basılacağı div *@
+    <div id="map"></div>
+
+    @* =======================
+       Context menu: Haritada tıklanınca açılan menü
+       Nokta modunda: oluştur/düzenle/sil
+       Alan modunda: alan düzenle/sil
+       ======================= *@
+    <div id="contextMenu" class="context-menu">
+        <!-- Nokta menüsü -->
+        <div class="context-menu-item" id="createPointItem" onclick="showCreateModal()"><span>➕</span> Nokta Oluştur</div>
+        <div class="context-menu-item" id="editPointItem" onclick="showEditModal()"><span>✏️</span> Düzenle</div>
+        <div class="context-menu-item" id="deletePointItem" onclick="deleteLocation()"><span>🗑️</span> Sil</div>
+
+        <!-- Alan menüsü (nokta menüsü gibi) -->
+        <div class="context-menu-item" id="createAreaItem" onclick="startDrawingFromMenu()"><span>➕</span> Alan Oluştur</div>
+        <div class="context-menu-item" id="editAreaItem" onclick="showEditAreaModal()"><span>✏️</span> Düzenle</div>
+        <div class="context-menu-item" id="deleteAreaItem" onclick="deleteArea()"><span>🗑️</span> Sil</div>
+    </div>
+    <div id="ai-agent" style="position:fixed; bottom:80px; right:20px; z-index:3000; background:white; padding:15px; border-radius:12px; border:2px solid #ff7a1a; width:250px;">
+        <strong>🤖 Harita Asistanı</strong>
+        <input type="text" id="agentPrompt" class="form-control" placeholder="Örn: Alanları gizle..." />
+        <button onclick="askAgent()" class="btn btn-primary btn-sm mt-2">Sor</button>
+    </div>
+
+    <!-- =======================
+         Nokta Oluştur / Düzenle Modal
+         showCreateModal / showEditModal ile açılır
+         ======================= -->
+    <div id="locationModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Nokta Oluştur</h3>
+                <span class="close" onclick="closeModal()">&times;</span>
+            </div>
+
+            <div class="form-group">
+                <label for="locationName">Nokta Adı *</label>
+                <input type="text" id="locationName" placeholder="Örn: Ofis, Ev, Market" required />
+            </div>
+
+            <div class="form-group">
+                <label for="locationDescription">Açıklama</label>
+                <textarea id="locationDescription" placeholder="İsteğe bağlı açıklama..."></textarea>
+            </div>
+
+            <div class="modal-buttons">
+                <button class="btn btn-secondary" onclick="closeModal()">İptal</button>
+                <button class="btn btn-primary" onclick="saveLocation()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================
+         Alan Oluştur / Düzenle Modal
+         showCreateAreaModal / showEditAreaModal ile açılır
+         ======================= -->
+    <div id="areaModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="areaModalTitle">Alan Oluştur</h3>
+                <span class="close" onclick="closeAreaModal()">&times;</span>
+            </div>
+
+            <div class="form-group">
+                <label for="areaName">Alan Adı *</label>
+                <input type="text" id="areaName" placeholder="Örn: Tarla, Arazi, Park" required />
+            </div>
+
+            <div class="form-group">
+                <label for="areaDescription">Açıklama</label>
+                <textarea id="areaDescription" placeholder="İsteğe bağlı açıklama..."></textarea>
+            </div>
+
+            <div class="form-group">
+                @* Alanla ilgili bilgi burada yazdırılır (kaç nokta, kaç m2 vs) *@
+                <div class="info-text" id="areaInfo"></div>
+            </div>
+
+            <div class="modal-buttons">
+                <button class="btn btn-secondary" onclick="closeAreaModal()">İptal</button>
+                <button class="btn btn-primary" onclick="saveArea()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+    <div id="hover-popup" class="hover-card">
+        <div id="hover-content"></div>
+    </div>
+
+    <style>
+        .hover-card {
+            position: absolute;
+            background: white;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            pointer-events: none; /* Farenin kutucuğa takılmasını engeller */
+            display: none;
+            z-index: 1000;
+            font-size: 13px;
+        }
+    </style>
+
+    @* OpenLayers JS kütüphanesi *@
+    <script src="https://cdn.jsdelivr.net/npm/ol@latest/dist/ol.js"></script>
+
+    <script>
+        // =======================
+        // Bildirim göstermek için yardımcı fonksiyon
+        // type: success | error | warning
+        // =======================
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('notification'); // bildirim div'i
+            notification.textContent = message; // mesajı yaz
+            notification.className = 'notification ' + type; // class'ı değiştir (renkler için)
+            notification.style.display = 'block'; // görünür yap
+
+            // 3 saniye sonra otomatik gizle
+            setTimeout(() => {
+                notification.style.display = 'none';
+            }, 3000);
+        }
+
+        // =======================
+        // Global state değişkenleri
+        // =======================
+        let currentMode = 'point';       // aktif mod: 'point' veya 'area'
+        let clickedCoords = null;        // haritada tıklanan koordinat (lon,lat)
+        let clickedFeature = null;       // tıklanan feature (nokta/alan)
+        let currentLocationId = null;    // seçilen noktanın DB id'si
+        let currentAreaId = null;        // seçilen alanın DB id'si
+        let isEditMode = false;          // modal kaydetme: create mi update mi?
+
+        // Alan çizimi ile ilgili state
+        let drawingArea = false;         // şu an çizim yapılıyor mu?
+        let areaPoints = [];             // çizilen alanın noktaları (lat/lon listesi)
+        let drawInteraction = null;      // OpenLayers Draw interaction referansı
+
+        // Türkiye merkez koordinatı (Lon, Lat) -> OL projeksiyona çevrilmiş hali
+        const turkeyCenter = ol.proj.fromLonLat([32.8597, 39.9334]);
+
+        // =======================
+        // Harita oluşturma
+        // target: 'map' -> #map div'i
+        // layers: OSM tile layer
+        // view: center/zoom ayarları
+        // =======================
+        const map = new ol.Map({
+            target: 'map',
+            layers: [
+                new ol.layer.Tile({ source: new ol.source.OSM() }) // OpenStreetMap base layer
+            ],
+            view: new ol.View({
+                center: turkeyCenter,  // başlangıç merkezi
+                zoom: 6,               // başlangıç zoom
+                minZoom: 3,
+                maxZoom: 20
+            })
+        });
+
+        // =======================
+        // Nokta layer (pinler)
+        // =======================
+        const vectorSource = new ol.source.Vector(); // nokta verilerini tutar
+        const vectorLayer = new ol.layer.Vector({
+            source: vectorSource,
+            // Noktanın haritada nasıl görüneceği (pin görseli)
+            style: new ol.style.Style({
+                image: new ol.style.Icon({
+                    src: '/images/pin.png', // senin pin ikonun
+                    scale: 0.07,            // boyut küçültme
+                    anchor: [0.5, 1]        // pinin alt ucu koordinatın üzerine gelsin
+                })
+            })
+        });
+        map.addLayer(vectorLayer); // haritaya ekle
+
+        // =======================
+        // Alan layer (poligonlar)
+        // =======================
+        const areaSource = new ol.source.Vector(); // alan feature'larını tutar
+        const areaLayer = new ol.layer.Vector({
+            source: areaSource,
+            // alanların çizgi ve dolgu stili
+            style: new ol.style.Style({
+                stroke: new ol.style.Stroke({ color: '#ff7a1a', width: 3 }),
+                fill: new ol.style.Fill({ color: 'rgba(255, 122, 26, 0.2)' })
+            })
+        });
+        map.addLayer(areaLayer);
+
+        // =======================
+        // DB'den gelen noktaları JS'e basma
+        // Model: List<LocationVm>
+        // Json.Serialize ile JS objesine çeviriyorsun
+        // =======================
+        const existingLocations = @Html.Raw(Json.Serialize(Model));
+        existingLocations.forEach(function (loc) {
+            // Her kayıt için OL feature oluştur (Point geometry)
+            const feature = new ol.Feature({
+                geometry: new ol.geom.Point(
+                    // OL haritada projeksiyon kullanır -> lon/lat -> map projeksiyonuna çevir
+                    ol.proj.fromLonLat([loc.longitude, loc.latitude])
+                )
+            });
+
+            // Feature'a metadata set et (context menu için lazım)
+            feature.set("id", loc.id);
+            feature.set("name", loc.name);
+            feature.set("description", loc.description);
+            feature.set("type", "point"); // nokta olduğunu belirt
+
+            // Kaynağa ekle -> layer'da görünür
+            vectorSource.addFeature(feature);
+        });
+
+        // =======================
+        // DB'den gelen alanları JS'e basma
+        // areas: ViewBag.Areas (List<AreaVm>)
+        // AreaVm.coordinates: [{x,y}] -> burada x=lon, y=lat gibi kullanılmış
+        // =======================
+        const existingAreas = @Html.Raw(Json.Serialize(areas));
+        existingAreas.forEach(function (area) {
+            // coordinates listesini OL projeksiyonuna çevir
+            const coords = area.coordinates.map(c => ol.proj.fromLonLat([c.x, c.y]));
+
+            // Polygon geometry: koordinatlar 2D array bekler -> [ [points...] ]
+            const polygon = new ol.geom.Polygon([coords]);
+
+            // Feature oluştur
+            const feature = new ol.Feature({ geometry: polygon });
+
+            // Feature metadata
+            feature.set("id", area.id);
+            feature.set("name", area.name);
+            feature.set("description", area.description);
+            feature.set("type", "area");
+            feature.set("areaInSquareMeters", area.areaInSquareMeters);
+
+            // Kaynağa ekle
+            areaSource.addFeature(feature);
+        });
+
+        // =======================
+        // Mod değiştirme: point <-> area
+        // Buton class'larını günceller ve çizimi başlatır/durdurur
+        // =======================
+                function setMode(mode) {
+            currentMode = mode;
+
+            document.getElementById('pointModeBtn').classList.toggle('active', mode === 'point');
+            document.getElementById('areaModeBtn').classList.toggle('active', mode === 'area');
+
+            // ✅ Mod değişince çizimi kapat (seçme/silme çalışsın)
+            stopDrawing();
+
+            // Menü de kapansın
+            document.getElementById('contextMenu').style.display = 'none';
+        }
+
+
+        // =======================
+        // Haritaya tıklama olayı
+        // - Alan çizimi aktifken normal click menüsünü açma
+        // - Tıklanan yerde feature var mı bak
+        // - Varsayılan olarak context menüyü aç
+        // =======================
+        map.on('click', function (evt) {
+            // Alan çizimi esnasında click ile context menü açılmasın
+            if (currentMode === 'area' && drawingArea) return;
+
+            const pixel = evt.pixel; // tıklanan noktanın pixel koordinatı
+            const coords = ol.proj.toLonLat(evt.coordinate); // map projeksiyonundan lonlat'e çevir
+
+            // tıklanan koordinatı sakla (nokta eklerken lazım)
+            clickedCoords = coords;
+
+            // reset state
+            clickedFeature = null;
+            currentLocationId = null;
+            currentAreaId = null;
+
+            // Tıklanan pixel'de feature var mı?
+            map.forEachFeatureAtPixel(pixel, function (feature) {
+                clickedFeature = feature;
+
+                // feature'ın type'ına göre id yakala
+                if (feature.get("type") === "point") currentLocationId = feature.get("id");
+                if (feature.get("type") === "area") currentAreaId = feature.get("id");
+
+                return true; // ilk bulduğunu alıp çık
+            });
+
+            // Context menüyü mouse pozisyonuna göre göster
+            showContextMenu(evt.originalEvent.pageX, evt.originalEvent.pageY);
+        });
+        // ================================
+        // HOVER ÜZERİNE GELME
+        // ================================
+
+        const hoverPopup = document.getElementById('hover-popup');
+        const hoverContent = document.getElementById('hover-content');
+
+        // Fare harita üzerinde hareket ettikçe çalışır
+        map.on('pointermove', function (evt) {
+            // Eğer o sırada bir alan çiziliyorsa hover popup'ı gösterme (karışıklığı önler)
+            if (drawingArea) {
+                hoverPopup.style.display = 'none';
+                return;
+            }
+
+            // Farenin altındaki "feature" (nokta veya alan) nesnesini bul
+            const feature = map.forEachFeatureAtPixel(evt.pixel, function (f) {
+                return f;
+            });
+
+            if (feature) {
+                // Feature içindeki verileri al
+                const name = feature.get('name') || 'İsimsiz';
+                const description = feature.get('description') || 'Açıklama yok';
+                const type = feature.get('type'); // 'point' veya 'area'
+
+                // Popup içeriğini hazırla
+                let contentHtml = `<strong>${name}</strong>`;
+
+                // Eğer bir alansa ve m2 bilgisi varsa onu da ekle
+                if (type === 'area' && feature.get('areaInSquareMeters')) {
+                    const area = feature.get('areaInSquareMeters');
+                    const areaText = area > 10000
+                        ? (area / 10000).toFixed(2) + ' hektar'
+                        : area.toFixed(2) + ' m²';
+                    contentHtml += `<br><span style="color:#ff7a1a; font-size:11px;">📐 ${areaText}</span>`;
+                }
+
+                contentHtml += `<br><small style="color:#666;">${description}</small>`;
+
+                // İçeriği div'e bas ve görünür yap
+                hoverContent.innerHTML = contentHtml;
+                hoverPopup.style.display = 'block';
+
+                // Popup'ı farenin hemen yanına konumlandır
+                // (Harita div'inin koordinatlarına göre hesaplar)
+                hoverPopup.style.left = (evt.pixel[0] + 15) + 'px';
+                hoverPopup.style.top = (evt.pixel[1] + 15) + 'px';
+
+                // Fare imlecini "tıklanabilir" yap (el işareti)
+                map.getTargetElement().style.cursor = 'pointer';
+
+            } else {
+                // Fare boş bir yerdeyse popup'ı gizle
+                hoverPopup.style.display = 'none';
+                map.getTargetElement().style.cursor = '';
+            }
+        });
+        function askAgent() {
+            // 1. ADIM: Kullanıcının girişini yakalama
+            // HTML'deki input alanından kullanıcının yazdığı metni (prompt) alıyoruz.
+            const prompt = document.getElementById('agentPrompt').value;
+
+            // 2. ADIM: Sunucu (Backend) ile iletişim kurma
+            // 'fetch' kullanarak C# tarafındaki 'AskAgent' aksiyonuna bir POST isteği gönderiyoruz.
+            fetch('/Home/AskAgent', {
+                method: 'POST', // Veri gönderdiğimiz için POST kullanıyoruz.
+                headers: { 'Content-Type': 'application/json' }, // Verinin JSON formatında olduğunu belirtiyoruz.
+                body: JSON.stringify(prompt) // JS nesnesini sunucunun anlayacağı JSON metnine çeviriyoruz.
+            })
+            .then(r => r.json()) // Sunucudan gelen cevabı (response) JSON olarak ayrıştırıyoruz.
+            .then(data => {
+                // 3. ADIM: Kullanıcıya bilgi verme
+                // Sunucudan gelen mesajı (örneğin: "Ankara'ya gidiliyor...") ekranda bildirim olarak gösteriyoruz.
+                showNotification(data.message, "info");
+
+                // 4. ADIM: Aksiyon Karar Mekanizması
+                // Sunucunun belirlediği 'action' tipine göre haritada fiziksel değişiklikler yapıyoruz.
+                switch(data.action) {
+
+                    case "filter_areas":
+                        // Neden: Kullanıcı "alanları gizle/aç" dediğinde poligon katmanını yönetmek için.
+                        // Sunucudan gelen 'data.visible' (true/false) değerine göre katmanı açıp kapatıyoruz.
+                        areaLayer.setVisible(data.visible);
+                        break;
+
+                    case "zoom_to_location":
+                        // Neden: Kullanıcı bir yer ismi söylediğinde haritayı oraya odaklamak için.
+                        // OpenLayers'ın 'animate' fonksiyonu ile koordinatlara yumuşak bir geçiş yapıyoruz.
+                        map.getView().animate({
+                            // Koordinatları OpenLayers'ın beklediği projeksiyon formatına çeviriyoruz.
+                            center: ol.proj.fromLonLat([data.lon, data.lat]),
+                            zoom: 12, // Odaklanma seviyesini 12 olarak ayarlıyoruz.
+                            duration: 2000 // Geçişin 2 saniye sürmesini sağlıyoruz.
+                        });
+                        break;
+                    default:
+                        // Neden: Eğer gelen aksiyon yukarıdakilerden hiçbirine uymuyorsa hata almamak için.
+                        console.log("Tanımlanmamış aksiyon veya sadece sohbet mesajı: " + data.message);
+                }
+            });
+        }
+
+        // =======================
+        // Context menü gösterme
+        // - Mod 'point' ise nokta menüsü
+        // - Mod 'area' ise alan menüsü
+        // - Nokta yoksa düzenle/sil disable olur
+        // - Alan modunda alan yoksa menü açılmaz
+        // =======================
+        function showContextMenu(x, y) {
+            const menu = document.getElementById('contextMenu');
+
+            // Nokta elemanları
+            const createPointItem = document.getElementById('createPointItem');
+            const editPointItem = document.getElementById('editPointItem');
+            const deletePointItem = document.getElementById('deletePointItem');
+
+            // Alan elemanları
+            const createAreaItem = document.getElementById('createAreaItem');
+            const editAreaItem = document.getElementById('editAreaItem');
+            const deleteAreaItem = document.getElementById('deleteAreaItem');
+
+            if (currentMode === 'point') {
+                // Nokta menüsü görünür
+                createPointItem.style.display = 'flex';
+                editPointItem.style.display = 'flex';
+                deletePointItem.style.display = 'flex';
+
+                // Alan menüsü gizli
+                createAreaItem.style.display = 'none';
+                editAreaItem.style.display = 'none';
+                deleteAreaItem.style.display = 'none';
+
+                // Nokta seçildiyse edit/sil aktif, değilse pasif
+                if (clickedFeature && clickedFeature.get("type") === "point") {
+                    editPointItem.classList.remove('disabled');
+                    deletePointItem.classList.remove('disabled');
+                    editPointItem.style.pointerEvents = 'auto';
+                    deletePointItem.style.pointerEvents = 'auto';
+                } else {
+                    editPointItem.classList.add('disabled');
+                    deletePointItem.classList.add('disabled');
+                    editPointItem.style.pointerEvents = 'none';
+                    deletePointItem.style.pointerEvents = 'none';
+                }
+            }
+            else { // AREA MODE
+                // Nokta menüsü gizli
+                createPointItem.style.display = 'none';
+                editPointItem.style.display = 'none';
+                deletePointItem.style.display = 'none';
+
+                // Alan menüsü görünür (nokta gibi)
+                createAreaItem.style.display = 'flex';
+                editAreaItem.style.display = 'flex';
+                deleteAreaItem.style.display = 'flex';
+
+                // Alan seçildiyse edit/sil aktif, değilse pasif (ama create hep aktif)
+                if (clickedFeature && clickedFeature.get("type") === "area") {
+                    editAreaItem.classList.remove('disabled');
+                    deleteAreaItem.classList.remove('disabled');
+                    editAreaItem.style.pointerEvents = 'auto';
+                    deleteAreaItem.style.pointerEvents = 'auto';
+                } else {
+                    editAreaItem.classList.add('disabled');
+                    deleteAreaItem.classList.add('disabled');
+                    editAreaItem.style.pointerEvents = 'none';
+                    deleteAreaItem.style.pointerEvents = 'none';
+                }
+            }
+
+            // Menü konumla ve aç
+            menu.style.left = x + 'px';
+            menu.style.top = y + 'px';
+            menu.style.display = 'block';
+        }
+                function startDrawingFromMenu() {
+            if (currentMode !== 'area') return;
+
+            // Menü kapat
+            document.getElementById('contextMenu').style.display = 'none';
+
+            // Çizimi başlat
+            startDrawing();
+
+            // Kullanıcıya bilgi ver
+            showNotification("✏️ Alan çizimi başladı! Bitirmek için çift tıkla.", "warning");
+        }
+
+
+        // =======================
+        // Sağ tık menüsünü kapatma (harita üzerinde başka yere tıklanınca)
+        // =======================
+        map.getViewport().addEventListener('mousedown', function (e) {
+            // Sağ tık değilse (e.button !== 2) menüyü kapatmayı düşün
+            if (e.button !== 2) {
+                const menu = document.getElementById('contextMenu');
+                // Menü dışına tıklandıysa kapat
+                if (!e.target.closest('.context-menu')) menu.style.display = 'none';
+            }
+        });
+
+        // Sayfanın genelinde: menü ve map dışına tıklandıysa menüyü kapat
+        document.addEventListener('mousedown', function (e) {
+            const menu = document.getElementById('contextMenu');
+            if (!e.target.closest('.context-menu') && !e.target.closest('#map')) menu.style.display = 'none';
+        });
+
+        // ==================== NOKTA (CREATE / UPDATE / DELETE) ====================
+
+        // Yeni nokta oluşturma modalını açar
+        function showCreateModal() {
+            // Eğer haritaya tıklanmadıysa (koordinat yoksa) çık
+            if (!clickedCoords) return;
+
+            isEditMode = false; // create mod
+
+            // Başlık değiştir
+            document.getElementById('modalTitle').textContent = 'Yeni Nokta Oluştur';
+
+            // Formu temizle
+            document.getElementById('locationName').value = '';
+            document.getElementById('locationDescription').value = '';
+
+            // Modal aç
+            document.getElementById('locationModal').style.display = 'block';
+
+            // Context menüyü kapat
+            document.getElementById('contextMenu').style.display = 'none';
+        }
+
+        // Seçili noktayı düzenleme modalını açar
+        function showEditModal() {
+            // Tıklanan feature yoksa veya id yoksa çık
+            if (!clickedFeature || !currentLocationId) return;
+
+            isEditMode = true; // update mod
+            document.getElementById('modalTitle').textContent = 'Noktayı Düzenle';
+
+            // Sunucudan noktanın güncel verisini al (DB)
+            fetch('/Home/GetLocation?id=' + currentLocationId)
+                .then(r => r.json())
+                .then(data => {
+                    // Form alanlarını doldur
+                    document.getElementById('locationName').value = data.name || '';
+                    document.getElementById('locationDescription').value = data.description || '';
+
+                    // Modal aç
+                    document.getElementById('locationModal').style.display = 'block';
+
+                    // Context menüyü kapat
+                    document.getElementById('contextMenu').style.display = 'none';
+                });
+        }
+
+        // Nokta modalını kapatır
+        function closeModal() {
+            document.getElementById('locationModal').style.display = 'none';
+        }
+
+        // Nokta kaydetme (create veya update)
+        function saveLocation() {
+            const name = document.getElementById('locationName').value.trim();
+            const description = document.getElementById('locationDescription').value.trim();
+
+            // Validasyon: isim zorunlu
+            if (!name) {
+                showNotification('Nokta adı zorunludur!', 'error');
+                return;
+            }
+
+            // Düzenleme modundaysa Update endpoint'ine gider
+            if (isEditMode) {
+                fetch('/Home/UpdateLocation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    // id + yeni değerler
+                    body: JSON.stringify({ id: currentLocationId, name, description })
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        // Haritadaki feature'ın metadata'sını güncelle
+                        clickedFeature.set("name", name);
+                        clickedFeature.set("description", description);
+
+                        // Bildirim
+                        showNotification('✅ Nokta başarıyla güncellendi!');
+
+                        // Modal kapat
+                        closeModal();
+                    }
+                });
+            } else {
+                // Create mod: SaveLocation endpoint'ine gider
+                fetch('/Home/SaveLocation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    // clickedCoords: [lon, lat] -> API dto: latitude/longitude
+                    body: JSON.stringify({
+                        latitude: clickedCoords[1],
+                        longitude: clickedCoords[0],
+                        name,
+                        description
+                    })
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        // DB kaydı başarılı -> yeni feature oluştur ve haritaya ekle
+                        const newFeature = new ol.Feature({
+                            geometry: new ol.geom.Point(
+                                ol.proj.fromLonLat([clickedCoords[0], clickedCoords[1]])
+                            )
+                        });
+
+                        // DB'den gelen yeni id
+                        newFeature.set("id", data.id);
+                        newFeature.set("name", name);
+                        newFeature.set("description", description);
+                        newFeature.set("type", "point");
+
+                        vectorSource.addFeature(newFeature);
+
+                        showNotification('✅ Nokta başarıyla oluşturuldu!');
+                        closeModal();
+                    }
+                });
+            }
+        }
+
+        // Nokta silme
+        function deleteLocation() {
+            // Seçili nokta yoksa çık
+            if (!clickedFeature || !currentLocationId) return;
+
+            // Kullanıcıdan onay al
+            if (!confirm('Bu noktayı silmek istediğinizden emin misiniz?')) return;
+
+            fetch('/Home/DeleteLocation', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                // Controller [FromBody] int id bekliyor -> direkt id gönderiyorsun
+                body: JSON.stringify(currentLocationId)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    // Haritadan kaldır
+                    vectorSource.removeFeature(clickedFeature);
+
+                    // Menüyü kapat
+                    document.getElementById('contextMenu').style.display = 'none';
+
+                    showNotification('🗑️ Nokta başarıyla silindi!');
+                }
+            });
+        }
+
+        // ==================== ALAN (DRAW / CREATE / UPDATE / DELETE) ====================
+
+        // Alan çizimini başlatır
+        function startDrawing() {
+            // Daha önce interaction varsa kaldır (çakışma olmasın)
+            if (drawInteraction) map.removeInteraction(drawInteraction);
+
+            // Polygon çizim aracı
+            drawInteraction = new ol.interaction.Draw({
+                source: areaSource,  // geçici olarak buraya çizer (drawend'de kaldırıyorsun)
+                type: 'Polygon'
+            });
+
+            // Çizim başlayınca bilgi kutusunu aç
+            drawInteraction.on('drawstart', function() {
+                drawingArea = true;
+                document.getElementById('drawingInfo').style.display = 'block';
+            });
+
+            // Çizim bitince (çift tıklayınca) tetiklenir
+                    drawInteraction.on('drawend', function(event) {
+            drawingArea = false;
+            document.getElementById('drawingInfo').style.display = 'none';
+
+            const feature = event.feature;
+            const coords = feature.getGeometry().getCoordinates()[0];
+
+            const latLngCoords = coords.map(c => {
+                const lonlat = ol.proj.toLonLat(c);
+                return { latitude: lonlat[1], longitude: lonlat[0] };
+            });
+
+            areaPoints = latLngCoords;
+            showCreateAreaModal();
+
+            areaSource.removeFeature(feature);
+
+            // ✅ Çizim bitti -> Draw'ı kapat ki tekrar tıklayınca menü açılsın
+            stopDrawing();
+        });
+
+
+            // Haritaya interaction ekle (çizim aktif)
+            map.addInteraction(drawInteraction);
+        }
+
+        // Alan çizimini durdurur
+        function stopDrawing() {
+            if (drawInteraction) {
+                map.removeInteraction(drawInteraction);
+                drawInteraction = null;
+            }
+            drawingArea = false;
+            document.getElementById('drawingInfo').style.display = 'none';
+        }
+
+        // Yeni alan oluşturma modalını açar
+        function showCreateAreaModal() {
+            document.getElementById('areaModalTitle').textContent = 'Yeni Alan Oluştur';
+            document.getElementById('areaName').value = '';
+            document.getElementById('areaDescription').value = '';
+
+            // Polygon çizimde son nokta genelde ilk nokta ile kapanır
+            // Bu yüzden -1 diyerek gerçek nokta sayısını yazdırıyorsun
+            document.getElementById('areaInfo').textContent = `${areaPoints.length - 1} nokta ile alan çizildi`;
+
+            document.getElementById('areaModal').style.display = 'block';
+            document.getElementById('contextMenu').style.display = 'none';
+            isEditMode = false;
+        }
+
+        // Seçili alanı düzenleme modalını açar
+        function showEditAreaModal() {
+            if (!clickedFeature || !currentAreaId) return;
+
+            // DB'den alan bilgisi çek
+            fetch('/Home/GetArea?id=' + currentAreaId)
+                .then(r => r.json())
+                .then(data => {
+                    document.getElementById('areaModalTitle').textContent = 'Alan Düzenle';
+                    document.getElementById('areaName').value = data.name || '';
+                    document.getElementById('areaDescription').value = data.description || '';
+
+                    // Alanı m² veya hektar olarak göster
+                    const area = data.areaInSquareMeters || 0;
+                    const areaText = area > 10000
+                        ? (area / 10000).toFixed(2) + ' hektar'
+                        : area.toFixed(2) + ' m²';
+
+                    document.getElementById('areaInfo').textContent = `Alan: ${areaText}`;
+
+                    // Modal aç
+                    document.getElementById('areaModal').style.display = 'block';
+                    document.getElementById('contextMenu').style.display = 'none';
+                    isEditMode = true;
+                });
+        }
+
+        // Alan modalını kapatır
+        function closeAreaModal() {
+            document.getElementById('areaModal').style.display = 'none';
+            areaPoints = []; // bir sonraki çizim için temizle
+        }
+
+        // Alan kaydetme (create veya update)
+        function saveArea() {
+            const name = document.getElementById('areaName').value.trim();
+            const description = document.getElementById('areaDescription').value.trim();
+
+            // Validasyon: alan adı zorunlu
+            if (!name) {
+                showNotification('Alan adı zorunludur!', 'error');
+                return;
+            }
+
+            // Düzenleme modunda: sadece isim/açıklama update ediyorsun
+            // (DİKKAT: Controller UpdateArea coords gelmezse geometry değişmiyor)
+            if (isEditMode) {
+                fetch('/Home/UpdateArea', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    // Şu an coordinates göndermiyorsun -> sadece name/description update olur
+                    body: JSON.stringify({ id: currentAreaId, name, description })
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        clickedFeature.set("name", name);
+                        clickedFeature.set("description", description);
+                        showNotification('✅ Alan başarıyla güncellendi!');
+                        closeAreaModal();
+                    }
+                });
+            } else {
+                // Create mod: koordinatlarla birlikte alanı DB'ye kaydet
+                fetch('/Home/CreateArea', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    // Controller CreateArea: { name, description, coordinates: [...] } bekliyor
+                    body: JSON.stringify({ name, description, coordinates: areaPoints })
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        // DB başarılı -> haritaya polygon feature ekle
+                        const coords = areaPoints.map(p => ol.proj.fromLonLat([p.longitude, p.latitude]));
+                        const polygon = new ol.geom.Polygon([coords]);
+                        const feature = new ol.Feature({ geometry: polygon });
+
+                        feature.set("id", data.id);
+                        feature.set("name", name);
+                        feature.set("description", description);
+                        feature.set("type", "area");
+                        feature.set("areaInSquareMeters", data.areaInSquareMeters);
+
+                        areaSource.addFeature(feature);
+
+                        // Alan değerini kullanıcıya güzel göster
+                        const areaText = data.areaInSquareMeters > 10000
+                            ? (data.areaInSquareMeters / 10000).toFixed(2) + ' hektar'
+                            : data.areaInSquareMeters.toFixed(2) + ' m²';
+
+                        showNotification(`✅ Alan başarıyla oluşturuldu! (${areaText})`);
+                        closeAreaModal();
+                    }
+                });
+            }
+        }
+
+        // Alan silme
+        function deleteArea() {
+            if (!clickedFeature || !currentAreaId) return;
+            if (!confirm('Bu alanı silmek istediğinizden emin misiniz?')) return;
+
+            fetch('/Home/DeleteArea', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                // Controller [FromBody] int id bekliyor
+                body: JSON.stringify(currentAreaId)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    // Haritadan kaldır
+                    areaSource.removeFeature(clickedFeature);
+
+                    // Menüyü kapat
+                    document.getElementById('contextMenu').style.display = 'none';
+
+                    showNotification('🗑️ Alan başarıyla silindi!');
+                }
+            });
+        }
+
+        // Modal dışına tıklanınca kapatma
+        window.onclick = function(event) {
+            // Eğer tıklanan element modal overlay ise kapat
+            if (event.target == document.getElementById('locationModal')) closeModal();
+            if (event.target == document.getElementById('areaModal')) closeAreaModal();
+        };
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,122 @@
+﻿@{
+    // Bu sayfada ortak layout kullanılmasın
+    Layout = null;
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Giriş</title>
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+        }
+
+        /* Body'yi center'lamak için grid kullanıyorsun */
+        body {
+            font-family: Arial, sans-serif;
+            display: grid;
+            place-items: center;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+            /* Arka planı fixed tutup scroll olmasın diye before ile veriyorsun */
+            body::before {
+                content: "";
+                position: fixed;
+                inset: 0;
+                background: linear-gradient(200deg, #ff7a1a 50%, #f2f2f2 50%);
+                background-repeat: no-repeat;
+                background-size: cover;
+                z-index: -1; /* kartın arkasına düşsün */
+            }
+
+        /* Login kartı */
+        .login-card {
+            background: white;
+            width: 350px;
+            max-width: calc(100vw - 40px);
+            padding: 35px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            text-align: center;
+        }
+
+        /* Logo */
+        .logo {
+            width: 80px;
+            margin-bottom: 15px;
+        }
+
+        h2 {
+            margin: 0 0 20px 0;
+        }
+
+        /* Inputlar */
+        input {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 12px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+        }
+
+        /* Buton */
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #ff7a1a;
+            border: none;
+            color: white;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+            button:hover {
+                background: #e86800;
+            }
+
+        .link {
+            margin-top: 15px;
+            font-size: 14px;
+        }
+
+        /* Hata mesajı */
+        .error {
+            color: red;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <!-- Logo dosyan: wwwroot/images/logo2.png -->
+        <img src="/images/logo2.png" class="logo" />
+
+        <h2>Harita Giriş</h2>
+
+        @* Controller ViewBag.Error set ederse burada gösteriyoruz *@
+        @if (ViewBag.Error != null)
+        {
+            <div class="error">@ViewBag.Error</div>
+        }
+
+        <!-- method="post" => AccountController Login(POST) çalışır -->
+        <form method="post">
+            <input name="email" type="email" placeholder="E-posta" required />
+            <input name="password" type="password" placeholder="Şifre" required />
+            <button type="submit">Giriş Yap</button>
+        </form>
+
+        <div class="link">
+            Hesabın yok mu?
+            <a href="/Account/Register">Kayıt Ol</a>
+        </div>
+    </div>
+</body>
+</html>
